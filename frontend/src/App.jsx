@@ -8,7 +8,7 @@ const words = ["", "Unsafe", "Poor", "Fair", "Good", "Excellent"];
 const tabs = [["Move-in", ClipboardList], ["Move-out", LogOut], ["Changes", ArrowLeftRight], ["Report", FileText]];
 const Pill = ({ n }) => <span className={`pill r${n || 0}`}>{n ? `${n} · ${words[n]}` : "Not rated"}</span>;
 const Head = ({ room, sub }) => { const I = icons[room]; return <div className="row"><i className="ico big"><I /></i><div><h2>{room}</h2><p>{sub}</p></div></div>; };
-const Photo = ({ src, label, date }) => <figure>{src ? <img src={src} alt={`${label} photo`} /> : <div className="empty"><Camera />No photo recorded</div>}<figcaption><b>{label}</b><span>{label} date: {date}</span></figcaption></figure>;
+const Photo = ({ src, label, date }) => <figure>{src ? <img src={src} alt={`${label} photo`} /> : <div className="empty"><Camera />No photo recorded</div>}<figcaption><b>{label}</b><span>{date}</span></figcaption></figure>;
 
 async function api(url, method = "GET", body) {
   const form = body instanceof FormData;
@@ -42,6 +42,7 @@ function Webcam({ onPhoto, onClose }) {
 
 function Form({ x, run }) {
   const [rating, setRating] = useState(x.rating ?? null);
+  const [tips, setTips] = useState("");
   const [note, setNote] = useState(x.note || "");
   const speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   const [hearing, setHearing] = useState("");
@@ -107,6 +108,7 @@ function Form({ x, run }) {
       {w === "out" && cam && <Webcam onPhoto={f => upload("out", f)} onClose={() => setCam(false)} />}
       {x.photos[w] && <div className="shot"><img className="thumb" src={x.photos[w]} alt={title} /><button aria-label="Delete photo" onClick={() => run(() => api(`/items/${x.id}/photo/${w}`, "DELETE"), "Photo deleted.")}>✕</button></div>}
     </div>)}
+    {x.photos.in && x.photos.out && <><button className="btn wide" onClick={() => { setTips("Comparing…"); api(`/items/${x.id}/compare`, "POST").then(r => setTips(r.text)).catch(e => setTips(e.message)); }}><Sparkles />What should I check?</button><p>{tips}</p></>}
     <button className={"btn primary wide" + (saved ? " saved" : "")} disabled={saved || empty} onClick={() => run(() => api(`/items/${x.id}`, "PUT", { rating, note }), "Changes saved.")}>{saved && <Check />}{saved ? "Saved" : "Save item"}</button>
   </>;
 }
@@ -173,7 +175,7 @@ function App() {
           <div className="grid">{rooms.map(r => { const I = icons[r]; return <button key={r} className={r === room ? "on" : ""} onClick={() => setRoom(r)}><i className="ico"><I /></i><span><b>{r}</b><br />{items.filter(x => x.room === r).length} items</span></button>; })}</div></section>
         {item && <section className="card"><Head room={room} sub="Condition at move-in" /><span className="tag">{here.length} checklist items</span>
           <figure className="overview"><img src={`/rooms/${room.toLowerCase().replaceAll(" ", "-")}.jpg`} alt="" key={room} onError={e => e.target.parentElement.style.display = "none"} /><figcaption><span>{room} overview</span><span>Sep 1, 2024</span></figcaption></figure>
-          <h3>Condition checklist</h3><div className="list">{here.map(x => <div key={x.id}><div className="between"><b>{x.name} {x.photos.in && <Camera />}</b><Pill n={x.before} /></div><p>{x.age}<br />{x.inNote || "—"}</p></div>)}</div></section>}
+          <h3>Condition checklist</h3><div className="list">{here.map(x => <div key={x.id}><div className="between"><b>{x.name} {x.photos.in && <Camera />}</b><Pill n={x.before} /></div><p>{x.age}<br />{x.inNote || "—"}</p>{x.photos.in && <img className="thumb" src={x.photos.in} alt="Move-in" />}</div>)}</div></section>}
       </>}
 
       {tab === 1 && item && <>
@@ -181,7 +183,7 @@ function App() {
         <section className="card"><div className="between"><h3>Rooms</h3><span className="tag">{rooms.length} rooms</span></div>
           <select value={room} onChange={e => { setRoom(e.target.value); setId(null); }}>{rooms.map(r => { const list = items.filter(x => x.room === r); return <option key={r} value={r}>{r} · {list.filter(done).length}/{list.length} saved</option>; })}</select></section>
         <section className="card"><Head room={room} sub="Move-out checklist" /><h4>Item to inspect</h4>
-          <select value={item.id} onChange={e => { setId(+e.target.value); setMsg(""); }}>{here.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+          <select value={item.id} onChange={e => { setId(+e.target.value); setMsg(""); }}>{here.map(x => <option key={x.id} value={x.id}>{x.name}{done(x) ? " ✓" : ""}</option>)}</select>
           <Form key={item.id} x={item} run={run} /></section>
       </>}
 

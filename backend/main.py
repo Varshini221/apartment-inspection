@@ -134,3 +134,14 @@ def suggest():
         print("AI error:", err)
         raise HTTPException(502, "AI unavailable")
     save()
+
+@app.post("/api/items/{i}/compare")
+def compare_photos(i: int):
+    try:
+        images = [Image.open(PHOTOS / f"{i}_{w}.jpg") for w in ("in", "out")]
+        prompt = "Photo 1 is move-in, photo 2 is move-out. In 2 short sentences, describe the visible differences and where they are, then what to check in person. Do not decide the cause."        
+        reply = genai.Client()
+        return {"text": reply.models.generate_content(model="gemini-3.5-flash-lite", contents=[prompt, *images]).text}
+    except Exception as err:
+        print("AI error:", err)
+        raise HTTPException(502, "AI unavailable")
