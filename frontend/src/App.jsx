@@ -101,14 +101,15 @@ function Form({ x, run }) {
     <div className="between"><h4>Condition notes</h4>{speech && <button className="btn" onClick={listen}><Mic />{busy ? "Stop" : "Voice note"}</button>}</div>
     {hearing && <p>{hearing}</p>}<textarea value={note} onChange={e => setNote(e.target.value)} placeholder="What looks or works differently?" />
     <h4>Photo evidence</h4>
-    {[["out", "Add move-out photo", "Take or upload a photo"], ["in", "Add move-in photo", "Upload a photo"]].map(([w, title, t]) => <div key={w}>
+    {x.photos.in && !x.photos.out && <p><b>This item has a move-in photo.</b> Add a move-out photo to compare. (Optional)</p>}
+    {[["out", "Add move-out photo", "Take or upload a photo"]].map(([w, title, t]) => <div key={w}>
       <label className="drop" onClick={w === "out" ? e => { if (e.target.tagName !== "INPUT") { e.preventDefault(); setMenu(m => !m); } } : undefined}><Camera /><div><b>{title}</b><br />{x.photos[w] ? "Photo added ✓" : `${t} (JPEG, PNG, or WebP)`}</div><input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={e => { upload(w, e.target.files[0]); e.target.value = ""; }} /></label>
       {w === "out" && menu && <div className="menu"><button onClick={takePhoto}>Take photo</button><button onClick={e => { setMenu(false); e.currentTarget.closest(".menu").parentElement.querySelector("input").click(); }}>Upload photo</button></div>}
       {w === "out" && <input ref={phoneCamera} type="file" hidden accept="image/*" capture="environment" onChange={e => { upload("out", e.target.files[0]); e.target.value = ""; }} />}
       {w === "out" && cam && <Webcam onPhoto={f => upload("out", f)} onClose={() => setCam(false)} />}
       {x.photos[w] && <div className="shot"><img className="thumb" src={x.photos[w]} alt={title} /><button aria-label="Delete photo" onClick={() => run(() => api(`/items/${x.id}/photo/${w}`, "DELETE"), "Photo deleted.")}>✕</button></div>}
     </div>)}
-    {x.photos.in && x.photos.out && <><button className="btn wide" onClick={() => { setTips("Comparing…"); api(`/items/${x.id}/compare`, "POST").then(r => setTips(r.text)).catch(e => setTips(e.message)); }}><Sparkles />What should I check?</button><p>{tips}</p></>}
+    {x.photos.in && x.photos.out && <><button className="btn wide" onClick={() => { setTips("Comparing…"); api(`/items/${x.id}/compare`, "POST").then(r => setTips(r.text)).catch(e => setTips(e.message)); }}><Sparkles />Compare with move-in</button><p>{tips}</p></>}
     <button className={"btn primary wide" + (saved ? " saved" : "")} disabled={saved || empty} onClick={() => run(() => api(`/items/${x.id}`, "PUT", { rating, note }), "Changes saved.")}>{saved && <Check />}{saved ? "Saved" : "Save item"}</button>
   </>;
 }
@@ -122,13 +123,28 @@ function Change({ x, run }) {
     <Photo src={x.photos.in} label="Move-in" date="Sep 1, 2024" /><Photo src={x.photos.out} label="Move-out" date="Dec 15, 2026" />
     <p><b>Move-in:</b> {x.inNote || "No note"}</p><p><b>Move-out:</b> {x.note || "No note"}</p>
     {x.status === "Worsened" && <div className="ai">
-      <div className="row"><Sparkles /><b>AI-based suggestion</b><span className="pill r4">{x.ai || "Waiting"}</span></div>
+      <div className="row"><Sparkles /><b>AI-based suggestion</b><span className="pill r4">{x.ai || (x.unclear ? "No suggestion" : "Waiting")}</span></div>
       {x.reason && <p>{x.reason}{x.check && <b> Needs a closer look.</b>}</p>}
       <h4>Manager’s final label</h4>
       <div className="row"><select value={value} onChange={e => setLabel(e.target.value)}><option value="" disabled>Choose</option>{["Normal wear", "Damage", "Maintenance"].map(l => <option key={l}>{l}</option>)}</select>
         <button className="btn" disabled={!value} onClick={() => run(() => api(`/items/${x.id}/label`, "PUT", { label: value }), "Label confirmed.")}>{x.final === value ? "Confirmed ✓" : "Confirm label"}</button></div>
     </div>}
   </section>;
+}
+
+function ask(message) {
+  return new Promise(resolve => {
+    const d = document.createElement("dialog");
+    d.className = "ask";
+    d.innerHTML = '<p></p><div class="row"><button class="btn">Cancel</button><button class="btn primary">Delete</button></div>';
+    d.querySelector("p").textContent = message;
+    const [no, yes] = d.querySelectorAll("button");
+    no.onclick = () => d.close();
+    yes.onclick = () => d.close("yes");
+    d.onclose = () => { d.remove(); resolve(d.returnValue === "yes"); };
+    document.body.append(d);
+    d.showModal();
+  });
 }
 
 function App() {
@@ -175,7 +191,10 @@ function App() {
           <div className="grid">{rooms.map(r => { const I = icons[r]; return <button key={r} className={r === room ? "on" : ""} onClick={() => setRoom(r)}><i className="ico"><I /></i><span><b>{r}</b><br />{items.filter(x => x.room === r).length} items</span></button>; })}</div></section>
         {item && <section className="card"><Head room={room} sub="Condition at move-in" /><span className="tag">{here.length} checklist items</span>
           <figure className="overview"><img src={`/rooms/${room.toLowerCase().replaceAll(" ", "-")}.jpg`} alt="" key={room} onError={e => e.target.parentElement.style.display = "none"} /><figcaption><span>{room} overview</span><span>Sep 1, 2024</span></figcaption></figure>
-          <h3>Condition checklist</h3><div className="list">{here.map(x => <div key={x.id}><div className="between"><b>{x.name} {x.photos.in && <Camera />}</b><Pill n={x.before} /></div><p>{x.age}<br />{x.inNote || "—"}</p>{x.photos.in && <img className="thumb" src={x.photos.in} alt="Move-in" />}</div>)}</div></section>}
+          <h3>Condition checklist</h3><div className="list">{here.map(x => <div key={x.id}><div className="between"><b>{x.name} {x.photos.in && <Camera />}</b><Pill n={x.before} /></div><p>{x.age}<br />{x.inNote || "—"}</p>
+          {x.photos.in
+  ? <div className="shot"><img className="thumb" src={x.photos.in} alt="Move-in" /><button aria-label="Delete photo" onClick={async () => { if (await ask("Are you sure you want to delete this photo?")) run(() => api(`/items/${x.id}/photo/in`, "DELETE"), "Photo deleted."); }}>✕</button></div>
+  : <label className="btn"><Camera />Add move-in photo<input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={e => { const file = e.target.files[0]; if (!file) return; const f = new FormData(); f.append("file", file); run(() => api(`/items/${x.id}/photo/in`, "POST", f), "Photo saved."); }} /></label>}</div>)}</div></section>}
       </>}
 
       {tab === 1 && item && <>

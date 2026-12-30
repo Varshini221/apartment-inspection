@@ -116,7 +116,7 @@ def remove_photo(i: int, when: str):
 
 @app.post("/api/suggest")
 def suggest():
-    todo = [x for x in items() if x["status"] == "Worsened" and not x.get("ai")]
+    todo = [x for x in items() if x["status"] == "Worsened" and not x.get("ai") and not x.get("unclear")]
     if not todo:
         return
     facts = [{k: x.get(k) for k in ("id", "room", "name", "age", "before", "rating", "inNote", "note")} for x in todo]
@@ -125,9 +125,15 @@ def suggest():
               "Maintenance: something the landlord needs to fix. Use only these facts; if the cause is unclear set check true. "
               "No costs or legal advice. Reply only with a JSON array of {id, label, reason (one sentence), check, urgent}. urgent is true only for a safety risk or active leak. "
               + json.dumps(facts))
+
+    prompt += (" Also include relevant (true/false) for each. Set it to false only if the move-out note is clearly "
+               "about something else or is meaningless. An empty note is relevant.")
     try:
         text = ask(prompt)
         for s in json.loads(text[text.find("["):text.rfind("]") + 1]):
+            if s.get("relevant") is False and str(s["id"]) in data:
+                data[str(s["id"])].update(unclear=True, reason="The note doesn't seem to match this item. Please check it.")
+                continue
             if s["label"] in LABELS and str(s["id"]) in data:
                 data[str(s["id"])].update(ai=s["label"], reason=s["reason"], check=s["check"], urgent=s.get("urgent") is True)
     except Exception as err:
