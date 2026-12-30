@@ -1,4 +1,4 @@
-# Roomfolio
+# INSPEC
 Move-in / move-out inspection. React + FastAPI. AI: Gemini.
 
 1. `backend/.env`: `GEMINI_API_KEY=your-key`
